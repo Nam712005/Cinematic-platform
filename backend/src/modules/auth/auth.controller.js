@@ -2,6 +2,14 @@ import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import * as authService from './auth.service.js';
 
+export const sendRegisterOtp = asyncHandler(async (req, res) => {
+  const result = await authService.sendRegisterOtp(req.body);
+  return sendSuccess(res, {
+    message: 'Mã xác thực OTP đã được gửi đến email của bạn.',
+    data: result,
+  });
+});
+
 export const register = asyncHandler(async (req, res) => {
   const result = await authService.register(req.body);
   return sendCreated(res, {

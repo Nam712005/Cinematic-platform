@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
@@ -15,6 +16,21 @@ import * as authRepo from './auth.repository.js';
 
 const BCRYPT_ROUNDS = 10;
 const RESET_TOKEN_TTL_MINUTES = 15;
+const REGISTER_OTP_TTL_MINUTES = 5;
+const REGISTER_OTP_MAX_ATTEMPTS = 5;
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function hashEmailOtp(email, otpCode) {
+  return hashToken(`${String(email).trim().toLowerCase()}:${String(otpCode).trim()}`);
+}
 
 function formatUserSummary(user, activeSubscription = null) {
   return {
@@ -34,13 +50,107 @@ function formatUserSummary(user, activeSubscription = null) {
   };
 }
 
-export async function register({ full_name, email, username, password }) {
-  const existing = await authRepo.findUserByEmailOrUsername(email, username);
+export async function sendRegisterOtp({ full_name, email, username }) {
+  if (!isSmtpConfigured()) {
+    throw new AppError(
+      503,
+      'SMTP_NOT_CONFIGURED',
+      'Hệ thống gửi email xác thực chưa được cấu hình SMTP. Vui lòng liên hệ quản trị viên.'
+    );
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await authRepo.findUserByEmailOrUsername(normalizedEmail, username);
   if (existing) {
-    if (existing.email.toLowerCase() === email.toLowerCase()) {
+    if (existing.email.toLowerCase() === normalizedEmail) {
       throw new AppError(409, 'EMAIL_ALREADY_EXISTS', 'Địa chỉ email này đã được sử dụng.');
     }
     throw new AppError(409, 'USERNAME_ALREADY_EXISTS', 'Tên đăng nhập này đã tồn tại.');
+  }
+
+  const otpCode = String(crypto.randomInt(100000, 1000000));
+  const otpHash = hashEmailOtp(normalizedEmail, otpCode);
+  const expiresAt = new Date(Date.now() + REGISTER_OTP_TTL_MINUTES * 60 * 1000);
+
+  await withTransaction(async (conn) => {
+    await authRepo.invalidateOldEmailOtps(conn, normalizedEmail);
+    await authRepo.insertEmailOtp(conn, {
+      email: normalizedEmail,
+      otpHash,
+      expiresAt,
+    });
+  });
+
+  await sendMail({
+    to: normalizedEmail,
+    subject: `[CINEMATIC] Mã xác thực đăng ký tài khoản: ${otpCode}`,
+    text: `Xin chào ${full_name},\n\nMã xác thực OTP đăng ký tài khoản CINEMATIC của bạn là: ${otpCode}\nMã có hiệu lực trong vòng ${REGISTER_OTP_TTL_MINUTES} phút.\n\nVui lòng không chia sẻ mã này cho bất kỳ ai.`,
+    html: `
+      <div style="margin:0;padding:24px 12px;background-color:#f8fafc;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+        <div style="max-width:540px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
+          <div style="background:linear-gradient(135deg,#0f172a 0%,#1e1b2e 100%);padding:24px;text-align:center;border-bottom:3px solid #E50914;">
+            <div style="font-size:22px;font-weight:900;letter-spacing:2px;color:#E50914;">CINEMATIC</div>
+            <div style="margin-top:6px;font-size:12px;font-weight:700;color:#F59E0B;text-transform:uppercase;letter-spacing:1px;">
+              Xác Thực Email Đăng Ký
+            </div>
+          </div>
+          <div style="padding:28px 24px;">
+            <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">
+              Xin chào <strong>${escapeHtml(full_name)}</strong>,
+            </p>
+            <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">
+              Vui lòng nhập mã xác thực OTP gồm 6 chữ số bên dưới để hoàn tất đăng ký tài khoản tại <strong>CINEMATIC</strong>:
+            </p>
+            <div style="margin:20px 0;padding:18px;text-align:center;background-color:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;">
+              <span style="font-size:32px;font-weight:900;letter-spacing:10px;font-family:monospace;color:#E50914;">${otpCode}</span>
+            </div>
+            <p style="margin:0;font-size:13px;line-height:1.6;color:#64748b;">
+              Mã OTP có hiệu lực trong vòng <strong>${REGISTER_OTP_TTL_MINUTES} phút</strong>. Nếu bạn không thực hiện đăng ký này, vui lòng bỏ qua email.
+            </p>
+          </div>
+        </div>
+      </div>
+    `,
+  });
+
+  return {
+    email: normalizedEmail,
+    expires_in_seconds: REGISTER_OTP_TTL_MINUTES * 60,
+  };
+}
+
+export async function register({ full_name, email, username, password, otp_code }) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await authRepo.findUserByEmailOrUsername(normalizedEmail, username);
+  if (existing) {
+    if (existing.email.toLowerCase() === normalizedEmail) {
+      throw new AppError(409, 'EMAIL_ALREADY_EXISTS', 'Địa chỉ email này đã được sử dụng.');
+    }
+    throw new AppError(409, 'USERNAME_ALREADY_EXISTS', 'Tên đăng nhập này đã tồn tại.');
+  }
+
+  const otpRecord = await authRepo.findLatestValidEmailOtp(normalizedEmail);
+  if (!otpRecord) {
+    throw new AppError(
+      400,
+      'INVALID_OR_EXPIRED_OTP',
+      'Mã xác thực OTP đã hết hạn hoặc không tồn tại. Vui lòng yêu cầu gửi mã mới.'
+    );
+  }
+
+  if (otpRecord.attempts >= REGISTER_OTP_MAX_ATTEMPTS) {
+    await authRepo.markEmailOtpUsed(null, otpRecord.id);
+    throw new AppError(
+      400,
+      'OTP_TOO_MANY_ATTEMPTS',
+      'Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.'
+    );
+  }
+
+  const incomingHash = hashEmailOtp(normalizedEmail, otp_code);
+  if (incomingHash !== otpRecord.otp_hash) {
+    await authRepo.incrementEmailOtpAttempts(otpRecord.id);
+    throw new AppError(400, 'INVALID_OTP', 'Mã xác thực OTP không chính xác. Vui lòng kiểm tra lại email.');
   }
 
   const memberRole = await authRepo.findRoleByCode('MEMBER');
@@ -51,19 +161,22 @@ export async function register({ full_name, email, username, password }) {
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
   const userId = await withTransaction(async (conn) => {
+    await authRepo.markEmailOtpUsed(conn, otpRecord.id);
+
     const insertedId = await authRepo.createUser(conn, {
       roleId: memberRole.id,
       username,
-      email,
+      email: normalizedEmail,
       passwordHash,
       fullName: full_name,
+      isEmailVerified: 1,
     });
 
     await authRepo.insertActivityLog(conn, {
       userId: insertedId,
-      actorLabel: email,
+      actorLabel: normalizedEmail,
       actionType: 'USER_REGISTER',
-      description: 'Người dùng mới đăng ký tài khoản',
+      description: 'Người dùng mới đăng ký tài khoản (đã xác thực email OTP)',
       status: 'Thành công',
     });
 

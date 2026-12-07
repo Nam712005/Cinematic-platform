@@ -235,12 +235,18 @@ export default function AdminUsersPage() {
               <tbody className="divide-y divide-cinema-border">
                 {users.map((u) => {
                   const isSelf = currentUser?.id === u.id;
+                  const isProtectedRoot = Boolean(u.is_root_admin && !isSelf);
                   const roleCode = u.role_code || u.role;
                   return (
                     <tr key={u.id} className="hover:bg-cinema-card/40">
                       <td className="px-4 py-3">
                         <p className="font-bold text-slate-900 dark:text-white">
                           {u.full_name}{' '}
+                          {u.is_root_admin && (
+                            <span className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                              Admin gốc
+                            </span>
+                          )}
                           {isSelf && (
                             <span className="ml-1 rounded bg-cinema-red/15 px-1.5 py-0.5 text-[10px] text-cinema-red">
                               Bạn
@@ -298,6 +304,7 @@ export default function AdminUsersPage() {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
+                            disabled={isProtectedRoot}
                             onClick={() => {
                               setEditingUser(u);
                               setForm({
@@ -311,17 +318,27 @@ export default function AdminUsersPage() {
                               });
                               setModalOpen(true);
                             }}
-                            title="Sửa tài khoản"
-                            className="rounded-lg border border-cinema-border bg-cinema-card p-1.5 text-slate-700 hover:border-amber-500 hover:text-amber-500 dark:text-slate-200"
+                            title={
+                              isProtectedRoot
+                                ? 'Tài khoản Admin gốc được bảo vệ'
+                                : 'Sửa tài khoản'
+                            }
+                            className="rounded-lg border border-cinema-border bg-cinema-card p-1.5 text-slate-700 hover:border-amber-500 hover:text-amber-500 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                           </button>
 
                           <button
                             type="button"
-                            disabled={isSelf || togglingId === u.id}
+                            disabled={isSelf || isProtectedRoot || togglingId === u.id}
                             onClick={() => handleToggleLock(u)}
-                            title={u.status === 1 ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                            title={
+                              isProtectedRoot
+                                ? 'Tài khoản Admin gốc được bảo vệ'
+                                : u.status === 1
+                                  ? 'Khóa tài khoản'
+                                  : 'Mở khóa tài khoản'
+                            }
                             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${
                               u.status === 1
                                 ? 'border-red-300 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400'
@@ -413,12 +430,18 @@ export default function AdminUsersPage() {
                   <label className="mb-1 block text-xs font-semibold">Vai trò</label>
                   <select
                     value={form.role_code}
+                    disabled={Boolean(editingUser && currentUser?.id === editingUser.id)}
                     onChange={(e) => setForm((p) => ({ ...p, role_code: e.target.value }))}
-                    className={inputCls}
+                    className={`${inputCls} disabled:cursor-not-allowed disabled:opacity-60`}
                   >
                     <option value="MEMBER">MEMBER</option>
                     <option value="ADMIN">ADMIN</option>
                   </select>
+                  {editingUser && currentUser?.id === editingUser.id && (
+                    <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                      Không thể tự hạ quyền của chính mình.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold">Số điện thoại</label>

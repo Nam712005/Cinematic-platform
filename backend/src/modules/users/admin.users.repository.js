@@ -5,6 +5,18 @@ export async function findRoleByCode(code) {
   return rows[0] || null;
 }
 
+export async function findRootAdminId() {
+  const rows = await query(
+    `SELECT u.id
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     WHERE r.code = 'ADMIN'
+     ORDER BY u.id ASC
+     LIMIT 1`
+  );
+  return rows[0]?.id || null;
+}
+
 export async function listUsersAdmin({ q, accountType, status, limit, offset }) {
   const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 12);
   const safeOffset = Math.max(0, Number.parseInt(offset, 10) || 0);

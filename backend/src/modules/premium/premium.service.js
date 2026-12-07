@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { buildPaginationMeta, parsePagination } from '../../utils/pagination.js';
+import { sendPaymentInvoiceEmail } from './invoice.mailer.js';
 import * as repo from './premium.repository.js';
 
 function parseFeatures(raw) {
@@ -163,7 +164,15 @@ export async function completeMockPayment(user, payload) {
     });
   });
 
-  return repo.findOrderDetailByCode(orderCode);
+  const orderDetail = await repo.findOrderDetailByCode(orderCode);
+
+  if (orderDetail) {
+    sendPaymentInvoiceEmail(orderDetail).catch((err) => {
+      console.error('[InvoiceMailer] Failed to send invoice email:', err?.message || err);
+    });
+  }
+
+  return orderDetail;
 }
 
 // ---------- MEMBER ORDER HISTORY (UI14) & RESULT (UI28) ----------

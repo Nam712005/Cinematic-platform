@@ -1,6 +1,8 @@
 import axiosClient from './axiosClient.js';
 
 export const authApi = {
+  sendRegisterOtp: (payload) =>
+    axiosClient.post('/auth/register/send-otp', payload).then((r) => r.data),
   register: (payload) => axiosClient.post('/auth/register', payload).then((r) => r.data),
   login: (payload) => axiosClient.post('/auth/login', payload).then((r) => r.data),
   refresh: (refreshToken) =>

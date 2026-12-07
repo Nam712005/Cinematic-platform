@@ -52,7 +52,7 @@ const ALL_METHODS = [
   },
 ];
 
-const QR_COUNTDOWN_SECONDS = 15 * 60; // 15 minutes
+const QR_COUNTDOWN_SECONDS = 5 * 60; // 5 minutes
 
 export default function CheckoutPage() {
   const { planId } = useParams();

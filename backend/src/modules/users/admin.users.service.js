@@ -6,12 +6,13 @@ import * as repo from './admin.users.repository.js';
 
 const BCRYPT_ROUNDS = 10;
 
-function formatAdminUser(u) {
+function formatAdminUser(u, rootAdminId = null) {
   const isPremium = Boolean(u.is_premium);
   return {
     ...u,
     user_code: `USR${String(u.id).padStart(3, '0')}`,
     is_premium: isPremium,
+    is_root_admin: Boolean(rootAdminId && u.id === rootAdminId),
     account_type_label:
       u.role_code === 'ADMIN' ? 'Quản trị viên' : isPremium ? 'Premium' : 'Thường',
     status_label: u.status === 1 ? 'Hoạt động' : 'Đã khóa',
@@ -23,26 +24,32 @@ export async function listUsers(queryObj) {
   const rawType = queryObj.account_type || queryObj.tier;
   const accountType = rawType ? String(rawType).trim().toUpperCase() : undefined;
 
-  const { items, total } = await repo.listUsersAdmin({
-    q: String(queryObj.q || '').trim(),
-    accountType,
-    status: queryObj.status,
-    limit,
-    offset,
-  });
+  const [{ items, total }, rootAdminId] = await Promise.all([
+    repo.listUsersAdmin({
+      q: String(queryObj.q || '').trim(),
+      accountType,
+      status: queryObj.status,
+      limit,
+      offset,
+    }),
+    repo.findRootAdminId(),
+  ]);
 
   return {
-    items: items.map(formatAdminUser),
+    items: items.map((u) => formatAdminUser(u, rootAdminId)),
     meta: buildPaginationMeta(page, limit, total),
   };
 }
 
 export async function getUserDetail(userId) {
-  const user = await repo.findUserDetailAdmin(userId);
+  const [user, rootAdminId] = await Promise.all([
+    repo.findUserDetailAdmin(userId),
+    repo.findRootAdminId(),
+  ]);
   if (!user) {
     throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng.');
   }
-  return formatAdminUser(user);
+  return formatAdminUser(user, rootAdminId);
 }
 
 export async function createUser(payload) {
@@ -66,13 +73,32 @@ export async function createUser(payload) {
 }
 
 export async function updateUser(userId, payload, adminUser) {
-  const existing = await repo.findUserDetailAdmin(userId);
+  const [existing, rootAdminId] = await Promise.all([
+    repo.findUserDetailAdmin(userId),
+    repo.findRootAdminId(),
+  ]);
   if (!existing) {
     throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng.');
   }
 
+  if (rootAdminId && userId === rootAdminId && adminUser.id !== rootAdminId) {
+    throw new AppError(
+      403,
+      'CANNOT_MODIFY_ROOT_ADMIN',
+      'Không thể chỉnh sửa hoặc hạ quyền tài khoản Admin gốc của hệ thống.'
+    );
+  }
+
   if (userId === adminUser.id && payload.status === 0) {
     throw new AppError(400, 'CANNOT_LOCK_SELF', 'Bạn không thể tự khóa tài khoản quản trị của chính mình.');
+  }
+
+  if (userId === adminUser.id && payload.role_code && payload.role_code !== 'ADMIN') {
+    throw new AppError(
+      400,
+      'CANNOT_DEMOTE_SELF',
+      'Bạn không thể tự hạ quyền tài khoản quản trị của chính mình.'
+    );
   }
 
   let roleId;
@@ -105,9 +131,20 @@ export async function toggleUserStatus(userId, status, adminUser) {
     throw new AppError(400, 'CANNOT_LOCK_SELF', 'Bạn không thể tự khóa tài khoản quản trị của chính mình.');
   }
 
-  const existing = await repo.findUserDetailAdmin(userId);
+  const [existing, rootAdminId] = await Promise.all([
+    repo.findUserDetailAdmin(userId),
+    repo.findRootAdminId(),
+  ]);
   if (!existing) {
     throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng.');
+  }
+
+  if (rootAdminId && userId === rootAdminId && adminUser.id !== rootAdminId) {
+    throw new AppError(
+      403,
+      'CANNOT_LOCK_ROOT_ADMIN',
+      'Không thể khóa hoặc thay đổi trạng thái tài khoản Admin gốc của hệ thống.'
+    );
   }
 
   await withTransaction((conn) =>

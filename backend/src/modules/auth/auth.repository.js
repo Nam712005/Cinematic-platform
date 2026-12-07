@@ -66,13 +66,53 @@ export async function findActiveSubscription(userId) {
   return rows[0] || null;
 }
 
-export async function createUser(conn, { roleId, username, email, passwordHash, fullName }) {
+export async function createUser(conn, { roleId, username, email, passwordHash, fullName, isEmailVerified = 1 }) {
   const [result] = await conn.execute(
-    `INSERT INTO users (role_id, username, email, password, full_name, status)
-     VALUES (?, ?, ?, ?, ?, 1)`,
-    [roleId, username, email, passwordHash, fullName]
+    `INSERT INTO users (role_id, username, email, password, full_name, status, is_email_verified)
+     VALUES (?, ?, ?, ?, ?, 1, ?)`,
+    [roleId, username, email, passwordHash, fullName, isEmailVerified ? 1 : 0]
   );
   return result.insertId;
+}
+
+export async function invalidateOldEmailOtps(conn, email) {
+  await conn.execute(
+    'UPDATE email_verification_otps SET used_at = NOW() WHERE email = ? AND used_at IS NULL',
+    [email]
+  );
+}
+
+export async function insertEmailOtp(conn, { email, otpHash, expiresAt }) {
+  await conn.execute(
+    `INSERT INTO email_verification_otps (email, otp_hash, expires_at)
+     VALUES (?, ?, ?)`,
+    [email, otpHash, expiresAt]
+  );
+}
+
+export async function findLatestValidEmailOtp(email) {
+  const rows = await query(
+    `SELECT id, email, otp_hash, attempts, expires_at
+     FROM email_verification_otps
+     WHERE email = ? AND used_at IS NULL AND expires_at > NOW()
+     ORDER BY id DESC
+     LIMIT 1`,
+    [email]
+  );
+  return rows[0] || null;
+}
+
+export async function incrementEmailOtpAttempts(id) {
+  await query('UPDATE email_verification_otps SET attempts = attempts + 1 WHERE id = ?', [id]);
+}
+
+export async function markEmailOtpUsed(connOrNull, id) {
+  const sql = 'UPDATE email_verification_otps SET used_at = NOW() WHERE id = ? AND used_at IS NULL';
+  if (connOrNull) {
+    await connOrNull.execute(sql, [id]);
+  } else {
+    await query(sql, [id]);
+  }
 }
 
 export async function insertRefreshToken(

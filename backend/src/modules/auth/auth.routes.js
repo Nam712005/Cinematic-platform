@@ -9,10 +9,17 @@ import {
   refreshSchema,
   registerSchema,
   resetPasswordSchema,
+  sendRegisterOtpSchema,
 } from './auth.validation.js';
 
 const router = Router();
 
+router.post(
+  '/register/send-otp',
+  authRateLimiter,
+  validate(sendRegisterOtpSchema),
+  authController.sendRegisterOtp
+);
 router.post('/register', authRateLimiter, validate(registerSchema), authController.register);
 router.post('/login', authRateLimiter, validate(loginSchema), authController.login);
 router.post('/refresh', authRateLimiter, validate(refreshSchema), authController.refresh);
