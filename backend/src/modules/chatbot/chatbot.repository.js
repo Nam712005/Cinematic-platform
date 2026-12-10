@@ -280,31 +280,51 @@ export async function findMoviesByGenresForRag(genreNames = [], limit = 8) {
 }
 
 export async function searchMoviesByKeywordsForRag(terms = [], limit = 8) {
-  const cleanTerms = (terms || []).map((t) => String(t || '').trim()).filter((t) => t.length >= 2);
+  const cleanTerms = (terms || [])
+    .map((t) => String(t || '').trim())
+    .filter((t) => t.length >= 2)
+    .slice(0, 10);
   if (cleanTerms.length === 0) return [];
   const safeLimit = Math.max(1, Math.min(10, Number.parseInt(limit, 10) || 8));
 
+  const scoreParts = [];
+  const scoreParams = [];
   const orClauses = [];
-  const params = [];
+  const whereParams = [];
 
-  for (const term of cleanTerms.slice(0, 6)) {
+  for (const term of cleanTerms) {
     const like = `%${term}%`;
+    const isPhrase = term.includes(' ');
+    const titleWeight = isPhrase ? 6 : 4;
+    const descWeight = isPhrase ? 4 : 2;
+
+    scoreParts.push(
+      `(CASE WHEN base.name LIKE ? OR base.origin_name LIKE ? THEN ${titleWeight} ELSE 0 END
+        + CASE WHEN base.description LIKE ? THEN ${descWeight} ELSE 0 END)`
+    );
+    scoreParams.push(like, like, like);
+
     orClauses.push(
-      `(m.name LIKE ? OR m.origin_name LIKE ? OR m.slug LIKE ?
+      `(m.name LIKE ? OR m.origin_name LIKE ? OR m.slug LIKE ? OR m.description LIKE ?
         OR EXISTS (SELECT 1 FROM movie_genres mg2 JOIN genres g2 ON g2.id = mg2.genre_id WHERE mg2.movie_id = m.id AND g2.name LIKE ?)
         OR EXISTS (SELECT 1 FROM movie_actors ma2 JOIN actors a2 ON a2.id = ma2.actor_id WHERE ma2.movie_id = m.id AND a2.name LIKE ?)
         OR EXISTS (SELECT 1 FROM movie_directors md2 JOIN directors d2 ON d2.id = md2.director_id WHERE md2.movie_id = m.id AND d2.name LIKE ?))`
     );
-    params.push(like, like, like, like, like, like);
+    whereParams.push(like, like, like, like, like, like, like);
   }
 
+  const scoreExpr = scoreParts.join(' + ');
+
   return query(
-    `${MOVIE_RAG_SELECT}
-     WHERE m.status = 1 AND (${orClauses.join(' OR ')})
-     GROUP BY m.id
-     ORDER BY m.is_featured DESC, m.rating_avg DESC, m.view_count DESC, m.created_at DESC
+    `SELECT base.*, (${scoreExpr}) AS relevance_score
+     FROM (
+       ${MOVIE_RAG_SELECT}
+       WHERE m.status = 1 AND (${orClauses.join(' OR ')})
+       GROUP BY m.id
+     ) AS base
+     ORDER BY relevance_score DESC, base.is_featured DESC, base.rating_avg DESC, base.view_count DESC, base.id DESC
      LIMIT ${safeLimit}`,
-    params
+    [...scoreParams, ...whereParams]
   );
 }
 

@@ -17,3 +17,6 @@ pnpm-debug.log*
 .env
 .env.local
 .env.*.local
+
+# Local database deploy dump (do not push to GitHub)
+cinematic_deploy.sql

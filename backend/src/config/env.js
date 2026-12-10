@@ -47,6 +47,8 @@ export const env = Object.freeze({
     password: process.env.DB_PASSWORD || '',
     name: process.env.DB_NAME,
     connectionLimit: Number.parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10),
+    ssl: process.env.DB_SSL === 'true',
+    sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true',
   }),
   jwt: Object.freeze({
     accessSecret: process.env.JWT_ACCESS_SECRET || '',

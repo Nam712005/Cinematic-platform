@@ -15,6 +15,13 @@ export const pool = mysql.createPool({
   queueLimit: 0,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0,
+  ...(env.db.ssl
+    ? {
+        ssl: {
+          rejectUnauthorized: env.db.sslRejectUnauthorized,
+        },
+      }
+    : {}),
 });
 
 export async function testConnection() {

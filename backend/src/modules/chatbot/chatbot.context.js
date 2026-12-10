@@ -273,18 +273,31 @@ function extractSearchKeywords(rawMessage) {
   }
 
   const phrases = [];
-  // Keep multi-word contiguous meaningful phrase first (e.g. "Harry Potter", "Attack on Titan")
-  if (meaningful.length >= 2 && meaningful.length <= 5) {
-    phrases.push(meaningful.join(' '));
+  const pushUnique = (val) => {
+    const trimmed = String(val || '').trim();
+    if (trimmed && !phrases.includes(trimmed)) {
+      phrases.push(trimmed);
+    }
+  };
+
+  // 1. Keep short contiguous phrase (e.g. "Harry Potter", "Attack on Titan")
+  if (meaningful.length >= 2 && meaningful.length <= 4) {
+    pushUnique(meaningful.join(' '));
   }
-  // Also include individual meaningful tokens (length >= 3 to avoid noisy short matches)
+
+  // 2. Add 2-word Vietnamese bigrams for accurate plot/description matching (e.g. "phép thuật", "bắt cóc", "sinh đôi")
+  for (let i = 0; i < meaningful.length - 1; i += 1) {
+    pushUnique(`${meaningful[i]} ${meaningful[i + 1]}`);
+  }
+
+  // 3. Add individual meaningful tokens (length >= 3)
   for (const token of meaningful) {
-    if (normalizeAscii(token).length >= 3 && !phrases.includes(token)) {
-      phrases.push(token);
+    if (normalizeAscii(token).length >= 3) {
+      pushUnique(token);
     }
   }
 
-  return phrases.slice(0, 6);
+  return phrases.slice(0, 10);
 }
 
 function formatMovieForPrompt(m) {
@@ -300,7 +313,7 @@ function formatMovieForPrompt(m) {
     .filter(Boolean)
     .join(' | ');
 
-  return `- ${m.name}${origin}${year} | ${typeLabel} | ${access} | Thể loại: ${genres}${extraCast ? ` | ${extraCast}` : ''} | Slug: /movies/${m.slug} | Mô tả: ${truncateText(m.description, 150)}`;
+  return `- ${m.name}${origin}${year} | ${typeLabel} | ${access} | Thể loại: ${genres}${extraCast ? ` | ${extraCast}` : ''} | Slug: /movies/${m.slug} | Mô tả: ${truncateText(m.description, 220)}`;
 }
 
 function formatPlansForPrompt(plans) {

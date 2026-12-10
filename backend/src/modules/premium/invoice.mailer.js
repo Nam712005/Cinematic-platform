@@ -59,7 +59,7 @@ export async function sendPaymentInvoiceEmail(orderDetail) {
   const paidAtText = formatDateTimeVN(orderDetail.paid_at || orderDetail.created_at, { withTime: true });
   const startDateText = formatDateTimeVN(orderDetail.start_date, { withTime: false });
   const endDateText = formatDateTimeVN(orderDetail.end_date, { withTime: false });
-  const clientUrl = (env.clientOrigin || 'http://localhost:5173').replace(/\/+$/, '');
+  const clientUrl = (env.clientUrl || 'http://localhost:5173').replace(/\/+$/, '');
   const resultUrl = `${clientUrl}/payment-result/${encodeURIComponent(orderCode)}`;
 
   const subject = `[CINEMATIC] Hóa đơn thanh toán gói Premium #${orderCode}`;
