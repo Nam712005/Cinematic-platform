@@ -53,7 +53,10 @@ export async function findEpisodeById(id) {
 }
 
 export async function syncMovieEpisodeBadge(movieId, { touchUpdatedAt = false } = {}) {
-  const movieRows = await query('SELECT id, type, total_episodes FROM movies WHERE id = ? LIMIT 1', [movieId]);
+  const movieRows = await query(
+    'SELECT id, type, movie_status, total_episodes FROM movies WHERE id = ? LIMIT 1',
+    [movieId]
+  );
   const movie = movieRows[0];
   if (!movie) return;
 
@@ -74,13 +77,17 @@ export async function syncMovieEpisodeBadge(movieId, { touchUpdatedAt = false } 
     nextInfo = latestEp?.title?.trim() || 'Full';
   } else if (latestEp) {
     const cleanTitle = String(latestEp.title || '').trim();
-    nextInfo = cleanTitle || `Tập ${latestEp.episode_number}`;
     const currentTotal = Number(movie.total_episodes) || 0;
     if (latestEp.episode_number > currentTotal) {
       nextTotal = latestEp.episode_number;
     }
+    if (movie.movie_status === 'COMPLETED') {
+      nextInfo = `Hoàn tất (${latestEp.episode_number}/${nextTotal || latestEp.episode_number})`;
+    } else {
+      nextInfo = cleanTitle || `Tập ${latestEp.episode_number}`;
+    }
   } else {
-    nextInfo = 'Đang cập nhật';
+    nextInfo = movie.movie_status === 'UPCOMING' ? 'Sắp chiếu' : 'Đang cập nhật';
   }
 
   const updatedAtSql = touchUpdatedAt ? 'NOW()' : 'updated_at';

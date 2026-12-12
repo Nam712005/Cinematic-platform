@@ -686,13 +686,58 @@ export default function AdminMoviesPage() {
                   </label>
                   <select
                     value={form.movie_status}
-                    onChange={(e) => setForm((p) => ({ ...p, movie_status: e.target.value }))}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value;
+                      setForm((p) => {
+                        let nextInfo = p.current_episode_info;
+                        const matchNum = String(p.current_episode_info || '').match(/(\d+)/);
+                        const epCount = Math.max(1, Number(p.total_episodes) || Number(matchNum?.[1]) || 1);
+                        if (nextStatus === 'UPCOMING') {
+                          nextInfo = 'Sắp chiếu';
+                        } else if (p.type === 'SERIES') {
+                          if (nextStatus === 'COMPLETED') {
+                            nextInfo = `Hoàn tất (${epCount}/${epCount})`;
+                          } else if (nextStatus === 'ONGOING' && /^hoàn tất/i.test(String(nextInfo || '').trim())) {
+                            nextInfo = `Tập ${epCount}`;
+                          }
+                        } else if (p.type === 'SINGLE' && nextStatus === 'COMPLETED') {
+                          nextInfo = 'Full';
+                        }
+                        return { ...p, movie_status: nextStatus, current_episode_info: nextInfo };
+                      });
+                    }}
                     className={inputCls}
                   >
                     <option value="COMPLETED">Hoàn tất</option>
                     <option value="ONGOING">Đang chiếu</option>
                     <option value="UPCOMING">Sắp chiếu</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Tổng số tập
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={form.total_episodes}
+                    onChange={(e) => setForm((p) => ({ ...p, total_episodes: e.target.value }))}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Nhãn tập hiển thị (trên thẻ phim)
+                  </label>
+                  <input
+                    value={form.current_episode_info}
+                    onChange={(e) => setForm((p) => ({ ...p, current_episode_info: e.target.value }))}
+                    placeholder="VD: Full, Tập 9, Hoàn tất (12/12)"
+                    className={inputCls}
+                  />
                 </div>
               </div>
 
