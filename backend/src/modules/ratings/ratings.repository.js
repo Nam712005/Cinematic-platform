@@ -79,11 +79,10 @@ export async function upsertRatingAndSyncMovie(conn, { userId, movieId, score, r
   );
   const { rating_avg, rating_count } = aggRows[0];
 
-  await conn.execute('UPDATE movies SET rating_avg = ?, rating_count = ? WHERE id = ?', [
-    rating_avg,
-    rating_count,
-    movieId,
-  ]);
+  await conn.execute(
+    'UPDATE movies SET rating_avg = ?, rating_count = ?, updated_at = updated_at WHERE id = ?',
+    [rating_avg, rating_count, movieId]
+  );
 
   const [myRows] = await conn.execute(
     'SELECT id, user_id, movie_id, score, review, created_at, updated_at FROM ratings WHERE user_id = ? AND movie_id = ? LIMIT 1',

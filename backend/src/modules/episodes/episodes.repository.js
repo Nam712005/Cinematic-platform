@@ -58,6 +58,7 @@ export async function createEpisode(movieId, { episode_number, title, slug, dura
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [movieId, episode_number, title || null, slug, duration_seconds || null, status, release_date || null]
   );
+  await pool.execute('UPDATE movies SET updated_at = NOW() WHERE id = ?', [movieId]);
   return findEpisodeById(res.insertId);
 }
 

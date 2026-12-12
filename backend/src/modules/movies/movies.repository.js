@@ -314,11 +314,11 @@ export async function findActiveVideoSources(episodeId) {
 }
 
 export async function incrementMovieViewCount(movieId) {
-  await query('UPDATE movies SET view_count = view_count + 1 WHERE id = ?', [movieId]);
+  await query('UPDATE movies SET view_count = view_count + 1, updated_at = updated_at WHERE id = ?', [movieId]);
 }
 
 export async function incrementMovieLikeCount(movieId) {
-  await query('UPDATE movies SET like_count = like_count + 1 WHERE id = ?', [movieId]);
+  await query('UPDATE movies SET like_count = like_count + 1, updated_at = updated_at WHERE id = ?', [movieId]);
   const [row] = await query('SELECT like_count FROM movies WHERE id = ?', [movieId]);
   return row?.like_count || 0;
 }
