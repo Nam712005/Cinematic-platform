@@ -183,8 +183,8 @@ export async function searchPublicMovies({
   let orderBy = 'COALESCE(m.updated_at, m.created_at) DESC, m.id DESC';
   if (sort === 'most_viewed') orderBy = 'm.view_count DESC, m.id DESC';
   else if (sort === 'top_rated') orderBy = 'm.rating_avg DESC, m.rating_count DESC, m.id DESC';
-  else if (sort === 'year_desc') orderBy = 'm.release_year DESC, m.id DESC';
-  else if (sort === 'oldest') orderBy = 'm.created_at ASC, m.id ASC';
+  else if (sort === 'year_desc') orderBy = 'COALESCE(m.release_year, 0) DESC, m.id DESC';
+  else if (sort === 'oldest') orderBy = 'COALESCE(m.release_year, 9999) ASC, m.id ASC';
 
   const joinSql = joins.join(' ');
   const whereSql = `WHERE ${where.join(' AND ')}`;
