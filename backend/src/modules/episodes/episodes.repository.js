@@ -52,13 +52,53 @@ export async function findEpisodeById(id) {
   return rows[0] || null;
 }
 
+export async function syncMovieEpisodeBadge(movieId, { touchUpdatedAt = false } = {}) {
+  const movieRows = await query('SELECT id, type, total_episodes FROM movies WHERE id = ? LIMIT 1', [movieId]);
+  const movie = movieRows[0];
+  if (!movie) return;
+
+  const latestRows = await query(
+    `SELECT episode_number, title
+     FROM episodes
+     WHERE movie_id = ? AND status = 1
+     ORDER BY episode_number DESC, id DESC
+     LIMIT 1`,
+    [movieId]
+  );
+  const latestEp = latestRows[0] || null;
+
+  let nextInfo = null;
+  let nextTotal = movie.total_episodes;
+
+  if (movie.type === 'SINGLE') {
+    nextInfo = latestEp?.title?.trim() || 'Full';
+  } else if (latestEp) {
+    const cleanTitle = String(latestEp.title || '').trim();
+    nextInfo = cleanTitle || `Tập ${latestEp.episode_number}`;
+    const currentTotal = Number(movie.total_episodes) || 0;
+    if (latestEp.episode_number > currentTotal) {
+      nextTotal = latestEp.episode_number;
+    }
+  } else {
+    nextInfo = 'Đang cập nhật';
+  }
+
+  const updatedAtSql = touchUpdatedAt ? 'NOW()' : 'updated_at';
+  await pool.execute(
+    `UPDATE movies
+     SET current_episode_info = ?, total_episodes = ?, updated_at = ${updatedAtSql}
+     WHERE id = ?`,
+    [nextInfo, nextTotal, movieId]
+  );
+}
+
 export async function createEpisode(movieId, { episode_number, title, slug, duration_seconds, status, release_date }) {
   const [res] = await pool.execute(
     `INSERT INTO episodes (movie_id, episode_number, title, slug, duration_seconds, status, release_date)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [movieId, episode_number, title || null, slug, duration_seconds || null, status, release_date || null]
   );
-  await pool.execute('UPDATE movies SET updated_at = NOW() WHERE id = ?', [movieId]);
+  await syncMovieEpisodeBadge(movieId, { touchUpdatedAt: true });
   return findEpisodeById(res.insertId);
 }
 
@@ -69,11 +109,19 @@ export async function updateEpisode(id, { episode_number, title, slug, duration_
      WHERE id = ?`,
     [episode_number, title || null, slug, duration_seconds || null, status, release_date || null, id]
   );
-  return findEpisodeById(id);
+  const updated = await findEpisodeById(id);
+  if (updated?.movie_id) {
+    await syncMovieEpisodeBadge(updated.movie_id, { touchUpdatedAt: false });
+  }
+  return updated;
 }
 
 export async function deleteEpisode(id) {
+  const existing = await findEpisodeById(id);
   const [res] = await pool.execute('DELETE FROM episodes WHERE id = ?', [id]);
+  if (res.affectedRows > 0 && existing?.movie_id) {
+    await syncMovieEpisodeBadge(existing.movie_id, { touchUpdatedAt: false });
+  }
   return res.affectedRows > 0;
 }
 
