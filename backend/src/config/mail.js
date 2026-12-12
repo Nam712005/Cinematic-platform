@@ -3,12 +3,20 @@ import { env } from './env.js';
 
 let transporter = null;
 
+export function isWebhookMailConfigured() {
+  return Boolean(env.smtp.webhookUrl);
+}
+
 export function isBrevoConfigured() {
   return Boolean(env.smtp.brevoApiKey);
 }
 
 export function isSmtpConfigured() {
-  return isBrevoConfigured() || Boolean(env.smtp.host && env.smtp.user && env.smtp.pass);
+  return (
+    isWebhookMailConfigured() ||
+    isBrevoConfigured() ||
+    Boolean(env.smtp.host && env.smtp.user && env.smtp.pass)
+  );
 }
 
 export function getMailTransporter() {
@@ -35,6 +43,9 @@ export function getMailTransporter() {
 }
 
 export async function verifySmtpConnection() {
+  if (isWebhookMailConfigured()) {
+    return { configured: true, verified: true, provider: 'webhook-https' };
+  }
   if (isBrevoConfigured()) {
     return { configured: true, verified: true, provider: 'brevo-https' };
   }
@@ -44,6 +55,39 @@ export async function verifySmtpConnection() {
   }
   await client.verify();
   return { configured: true, verified: true, provider: 'smtp' };
+}
+
+async function sendViaWebhook({ to, subject, html, text }) {
+  const recipient = Array.isArray(to) ? to.join(',') : String(to).trim();
+  const response = await fetch(env.smtp.webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    redirect: 'follow',
+    body: JSON.stringify({
+      secret: env.smtp.webhookSecret || '',
+      to: recipient,
+      subject,
+      html: html || '',
+      text: text || '',
+      fromName: env.smtp.fromName || 'CINEMATIC',
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+
+  const rawText = await response.text().catch(() => '');
+  if (!response.ok) {
+    throw new Error(`Mail webhook error (${response.status}): ${rawText || response.statusText}`);
+  }
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed && parsed.ok === false) {
+      throw new Error(`Mail webhook rejected: ${parsed.error || 'Unknown error'}`);
+    }
+    return parsed;
+  } catch (err) {
+    if (err.message.startsWith('Mail webhook rejected')) throw err;
+    return { ok: true };
+  }
 }
 
 async function sendViaBrevo({ to, subject, html, text }) {
@@ -82,6 +126,10 @@ async function sendViaBrevo({ to, subject, html, text }) {
 }
 
 export async function sendMail({ to, subject, html, text }) {
+  if (isWebhookMailConfigured()) {
+    return sendViaWebhook({ to, subject, html, text });
+  }
+
   if (isBrevoConfigured()) {
     return sendViaBrevo({ to, subject, html, text });
   }
