@@ -61,7 +61,6 @@ export const env = Object.freeze({
   smtp: Object.freeze({
     webhookUrl: (process.env.MAIL_WEBHOOK_URL || '').trim(),
     webhookSecret: (process.env.MAIL_WEBHOOK_SECRET || '').trim(),
-    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
     host: process.env.SMTP_HOST || '',
     port: Number.parseInt(process.env.SMTP_PORT || '587', 10),
     secure: process.env.SMTP_SECURE === 'true',
