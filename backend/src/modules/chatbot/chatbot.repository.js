@@ -57,6 +57,15 @@ export async function deleteSessionById(sessionId) {
   return res.affectedRows > 0;
 }
 
+export async function listActiveMoviesForSuggestions() {
+  return query(
+    `SELECT id, name, origin_name, slug, poster_url, thumbnail_url, release_year
+     FROM movies
+     WHERE status = 1
+     ORDER BY id DESC`
+  );
+}
+
 export async function listMessagesBySession(sessionId) {
   return query(
     `SELECT id, session_id, sender_type, message_text, provider, model_name,

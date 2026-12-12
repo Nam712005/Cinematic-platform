@@ -97,7 +97,19 @@ async function assertSessionOwnership(sessionId, userId) {
 export async function getSessionMessages(sessionId, userId) {
   const session = await assertSessionOwnership(sessionId, userId);
   const messages = await repo.listMessagesBySession(sessionId);
-  return { session, messages };
+  const hasBotMessages = messages.some((m) => m.sender_type !== 'USER' && m.message_text);
+  if (!hasBotMessages) {
+    return { session, messages };
+  }
+  const allMovies = await repo.listActiveMoviesForSuggestions();
+  const enrichedMessages = messages.map((msg) => {
+    if (msg.sender_type === 'USER') return msg;
+    return {
+      ...msg,
+      suggestedMovies: extractSuggestedMoviesFromReply(msg.message_text, allMovies),
+    };
+  });
+  return { session, messages: enrichedMessages };
 }
 
 export async function deleteMySession(sessionId, userId) {
