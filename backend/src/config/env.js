@@ -59,6 +59,7 @@ export const env = Object.freeze({
   }),
   encryptionKey,
   smtp: Object.freeze({
+    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
     host: process.env.SMTP_HOST || '',
     port: Number.parseInt(process.env.SMTP_PORT || '587', 10),
     secure: process.env.SMTP_SECURE === 'true',
