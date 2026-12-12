@@ -324,6 +324,15 @@ export async function incrementMovieLikeCount(movieId) {
 }
 
 // ---------- ADMIN LIST & CRUD (UI16) ----------
+export async function countFeaturedMovies(excludeMovieId = null) {
+  const sql = excludeMovieId
+    ? 'SELECT COUNT(*) AS total FROM movies WHERE is_featured = 1 AND id <> ?'
+    : 'SELECT COUNT(*) AS total FROM movies WHERE is_featured = 1';
+  const params = excludeMovieId ? [excludeMovieId] : [];
+  const [row] = await query(sql, params);
+  return Number(row?.total || 0);
+}
+
 export async function listMoviesAdmin({ q, genreId, categoryId, year, accessType, isFeatured, limit, offset }) {
   const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 10);
   const safeOffset = Math.max(0, Number.parseInt(offset, 10) || 0);

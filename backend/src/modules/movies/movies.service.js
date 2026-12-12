@@ -185,7 +185,22 @@ export async function getMovieAdminById(id) {
   };
 }
 
+const MAX_HERO_SPOTLIGHT = 5;
+
+async function assertHeroSpotlightLimit(isFeatured, { excludeMovieId = null, wasAlreadyFeatured = false } = {}) {
+  if (!Boolean(isFeatured) || wasAlreadyFeatured) return;
+  const currentFeatured = await moviesRepo.countFeaturedMovies(excludeMovieId);
+  if (currentFeatured >= MAX_HERO_SPOTLIGHT) {
+    throw new AppError(
+      400,
+      'HERO_SPOTLIGHT_LIMIT',
+      `Danh sách Hero Spotlight đã đạt tối đa ${MAX_HERO_SPOTLIGHT} phim. Vui lòng bỏ bớt phim cũ khỏi danh sách Hero trước khi thêm phim mới!`
+    );
+  }
+}
+
 export async function createManualMovie(payload, adminUser) {
+  await assertHeroSpotlightLimit(payload.is_featured);
   const slug = resolveMovieSlug(payload.name, payload.slug);
   const movieId = await withTransaction(async (conn) => {
     const newId = await moviesRepo.insertMovieRow(conn, { ...payload, slug, external_source: 'MANUAL' });
@@ -208,6 +223,11 @@ export async function updateMovieAdmin(id, payload, adminUser) {
   if (!existing) {
     throw new AppError(404, 'MOVIE_NOT_FOUND', 'Không tìm thấy bộ phim.');
   }
+
+  await assertHeroSpotlightLimit(payload.is_featured, {
+    excludeMovieId: id,
+    wasAlreadyFeatured: Boolean(existing.is_featured),
+  });
 
   const slug = resolveMovieSlug(payload.name, payload.slug || existing.slug);
 
@@ -263,6 +283,7 @@ export async function previewMovieByUrl(rawUrl, provider) {
 }
 
 export async function importNguonCMovie(payload, adminUser) {
+  await assertHeroSpotlightLimit(payload.is_featured);
   const slug = resolveMovieSlug(payload.name, payload.slug);
   const providerSource = payload.external_source || 'NGUONC';
   const movieId = await withTransaction(async (conn) => {
