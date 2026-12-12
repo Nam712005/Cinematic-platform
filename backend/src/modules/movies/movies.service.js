@@ -152,6 +152,12 @@ export async function listMoviesAdmin(queryObj) {
     categoryId: queryObj.category_id,
     year: queryObj.year,
     accessType: queryObj.access_type ? String(queryObj.access_type).toUpperCase() : undefined,
+    isFeatured:
+      queryObj.is_featured === '1' || queryObj.is_featured === 'true'
+        ? 1
+        : queryObj.is_featured === '0' || queryObj.is_featured === 'false'
+          ? 0
+          : undefined,
     limit,
     offset,
   });

@@ -324,7 +324,7 @@ export async function incrementMovieLikeCount(movieId) {
 }
 
 // ---------- ADMIN LIST & CRUD (UI16) ----------
-export async function listMoviesAdmin({ q, genreId, categoryId, year, accessType, limit, offset }) {
+export async function listMoviesAdmin({ q, genreId, categoryId, year, accessType, isFeatured, limit, offset }) {
   const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 10);
   const safeOffset = Math.max(0, Number.parseInt(offset, 10) || 0);
 
@@ -353,6 +353,10 @@ export async function listMoviesAdmin({ q, genreId, categoryId, year, accessType
   if (accessType && ['FREE', 'PREMIUM'].includes(accessType)) {
     where.push('m.access_type = ?');
     params.push(accessType);
+  }
+  if (isFeatured === 0 || isFeatured === 1) {
+    where.push('m.is_featured = ?');
+    params.push(isFeatured);
   }
 
   const joinSql = joins.join(' ');

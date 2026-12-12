@@ -64,6 +64,7 @@ export default function AdminMoviesPage() {
   const [debouncedQ, setDebouncedQ] = useState('');
   const [accessFilter, setAccessFilter] = useState('');
   const [genreFilter, setGenreFilter] = useState('');
+  const [featuredFilter, setFeaturedFilter] = useState('');
 
   // Add/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -119,6 +120,7 @@ export default function AdminMoviesPage() {
         if (debouncedQ) params.q = debouncedQ;
         if (accessFilter) params.access_type = accessFilter;
         if (genreFilter) params.genre_id = genreFilter;
+        if (featuredFilter !== '') params.is_featured = featuredFilter;
         const res = await adminApi.listMovies(params);
         setMovies(res?.data || []);
         setMeta(res?.meta || { page, totalPages: 1, total: 0 });
@@ -128,7 +130,7 @@ export default function AdminMoviesPage() {
         setLoading(false);
       }
     },
-    [debouncedQ, accessFilter, genreFilter, toast]
+    [debouncedQ, accessFilter, genreFilter, featuredFilter, toast]
   );
 
   useEffect(() => {
@@ -419,6 +421,16 @@ export default function AdminMoviesPage() {
             </option>
           ))}
         </select>
+
+        <select
+          value={featuredFilter}
+          onChange={(e) => setFeaturedFilter(e.target.value)}
+          className="rounded-xl border border-cinema-border bg-cinema-bg px-3 py-2 text-sm text-slate-800 outline-none focus:border-cinema-red dark:text-slate-200"
+        >
+          <option value="">Tất cả vị trí</option>
+          <option value="1">Đang lên Hero Spotlight</option>
+          <option value="0">Không lên Hero</option>
+        </select>
       </div>
 
       {/* Movies Table */}
@@ -453,9 +465,20 @@ export default function AdminMoviesPage() {
                           className="h-14 w-10 shrink-0 rounded-lg border border-cinema-border bg-cinema-card object-cover"
                         />
                         <div className="min-w-0 max-w-xs">
-                          <p className="truncate font-bold text-slate-900 dark:text-white">
-                            {m.name}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate font-bold text-slate-900 dark:text-white">
+                              {m.name}
+                            </p>
+                            {Boolean(m.is_featured) && (
+                              <span
+                                title="Đang hiển thị trên Hero Spotlight trang chủ"
+                                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-cinema-red/15 px-2 py-0.5 text-[10px] font-extrabold text-cinema-red"
+                              >
+                                <Star className="h-2.5 w-2.5 fill-cinema-red" />
+                                Hero
+                              </span>
+                            )}
+                          </div>
                           <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                             {m.origin_name || m.slug} • {m.release_year || '—'}
                           </p>
